@@ -28,6 +28,76 @@ keymap_digital = {
     "": "",
 }
 
+# the touchpad click of the PlayStation controllers (center trackpad), only the click is supported
+keymap_touchpad = {
+    "click": "CLICK",
+}
+
+# builtin Steam actions (not game actions) that the emu can handle:
+#   'controller_action SCREENSHOT' takes a screenshot with the overlay, it is the Share button of the PlayStation configs
+supported_controller_actions = ["screenshot"]
+
+# The physical inputs of each source (group), used for the action set layers.
+# A layer that has a source 'active' takes over all of its inputs, also the ones that it doesn't bind to anything,
+# these are disabled while the layer is active.
+layer_source_buttons = {
+    "switch": ["START", "BACK", "LBUMPER", "RBUMPER"],
+    "button_diamond": ["A", "B", "X", "Y"],
+    "dpad": ["DUP", "DDOWN", "DLEFT", "DRIGHT"],
+    "left_trigger": ["DLTRIGGER"],
+    "right_trigger": ["DRTRIGGER"],
+    "joystick": ["LSTICK"],
+    "right_joystick": ["RSTICK"],
+    "center_trackpad": ["CLICK"],
+}
+# analog sources that are disabled when a layer takes over the source without binding it:
+# source -> (analog binding, name of the action that disables it)
+layer_source_analog = {
+    "joystick": ("LJOY", "__LAYER_UNBOUND_LEFT_STICK__"),
+    "right_joystick": ("RJOY", "__LAYER_UNBOUND_RIGHT_STICK__"),
+}
+# the action that disables the buttons of a layer that are taken over but not bound, no game uses it
+layer_unbound_action = "__LAYER_UNBOUND__"
+
+
+def get_game_actions(group, preset_name):
+    """The actions of the 'gameactions' of an analog group (trigger or stick).
+    For an action set it is the action of that set. A layer can also use the actions of the action set that it is put on."""
+    game_actions = group["gameactions"]
+    if preset_name in game_actions:
+        return [game_actions[preset_name]]
+    return list(game_actions.values())
+
+
+def add_layer_unbound_bindings(bindings, active_sources):
+    """The emu has no way to say 'this source is active but has no binding', so the inputs that a layer takes over
+    but doesn't bind are bound to special actions, this makes them override the bindings of the action set below the layer"""
+    bound_buttons = set()
+    bound_analog = set()
+    for action_bindings in bindings.values():
+        for b in action_bindings:
+            if "=" in b:
+                bound_analog.add(b.split("=")[0])
+            else:
+                bound_buttons.add(b)
+
+    unbound_buttons = []
+    for src in active_sources:
+        for b in layer_source_buttons.get(src, []):
+            if b not in bound_buttons and b not in unbound_buttons:
+                unbound_buttons.append(b)
+    if unbound_buttons:
+        bindings[layer_unbound_action] = unbound_buttons
+
+    for src in active_sources:
+        if src in layer_source_analog:
+            analog, action_name = layer_source_analog[src]
+            if analog not in bound_analog:
+                bindings[action_name] = [analog + "=joystick_move"]
+
+    return bindings
+
+
 def add_input_bindings(group, bindings, force_binding=None, keymap=keymap_digital):
     if "inputs" not in group:
         return bindings
@@ -51,6 +121,11 @@ def add_input_bindings(group, bindings, force_binding=None, keymap=keymap_digita
                                     action_name = st[1][:-1]
                                 else:
                                     action_name = st[1][:]
+                            elif st[0].lower() == 'controller_action' and len(st) > 1:
+                                # a builtin Steam action, only the ones that the emu can handle
+                                if st[1].rstrip(",").lower() in supported_controller_actions:
+                                    supported_binding = True
+                                    action_name = st[1].rstrip(",")
                             
                             if supported_binding:    
                                 if force_binding is None:
@@ -85,18 +160,28 @@ def generate_controller_config(controller_vdf, config_dir):
         for k in a:
             action_list.append(k)
 
+    # the action set layers: they are put on top of an action set, and they have their own bindings
+    layers = controller_mappings.get_all_for("action_layers")
+    layer_list = []
+    for l in layers:
+        for k in l:
+            layer_list.append(k)
+
     presets = controller_mappings.get_all_for("preset")
     all_bindings = {}
     for p in presets:
         name = p["name"]
-        if (name not in action_list) and name.lower() != 'default':
+        is_layer = (name in layer_list) and (name not in action_list)
+        if (name not in action_list) and (not is_layer) and name.lower() != 'default':
             continue
         group_bindings = p["group_source_bindings"]
         bindings = {}
+        active_sources = []
         for number in group_bindings:
             s = group_bindings[number].split()
             if s[1].lower() != "active":
                 continue
+            active_sources.append(s[0].lower())
 
             #print(s)
             if s[0].lower() in ["switch", "button_diamond", "dpad"]:
@@ -104,22 +189,26 @@ def generate_controller_config(controller_vdf, config_dir):
                 #print(group)
                 bindings = add_input_bindings(group, bindings)
 
+            if s[0].lower() == "center_trackpad":
+                group = groups_byid[number]
+                bindings = add_input_bindings(group, bindings, keymap=keymap_touchpad)
+
             if s[0].lower() in ["left_trigger", "right_trigger"]:
                 group = groups_byid[number]
                 if group["mode"].lower() == "trigger":
                     for g in group:
                         if g.lower() == "gameactions":
                             #print(group)
-                            action_name = group["gameactions"][name]
-                            if s[0].lower() == "left_trigger":
-                                binding = "LTRIGGER"
-                            else:
-                                binding = "RTRIGGER"
-                            if action_name in bindings:
-                                if binding not in bindings[action_name] and (binding + "=trigger") not in bindings[action_name]:
-                                    bindings[action_name].insert(0, binding)
-                            else:
-                                bindings[action_name] = [binding + "=trigger"]
+                            for action_name in get_game_actions(group, name):
+                                if s[0].lower() == "left_trigger":
+                                    binding = "LTRIGGER"
+                                else:
+                                    binding = "RTRIGGER"
+                                if action_name in bindings:
+                                    if binding not in bindings[action_name] and (binding + "=trigger") not in bindings[action_name]:
+                                        bindings[action_name].insert(0, binding)
+                                else:
+                                    bindings[action_name] = [binding + "=trigger"]
                         if g.lower() == "inputs":
                             if s[0].lower() == "left_trigger":
                                 binding = "DLTRIGGER"
@@ -136,20 +225,20 @@ def generate_controller_config(controller_vdf, config_dir):
                     for g in group:
                         if g.lower() == "gameactions":
                             #print(group)
-                            action_name = group["gameactions"][name]
-                            if s[0].lower() == "joystick":
-                                binding = "LJOY"
-                            elif s[0].lower() == "right_joystick":
-                                binding = "RJOY"
-                            elif s[0].lower() == "dpad":
-                                binding = "DPAD"
-                            else:
-                                print("could not handle", s[0])
-                            if action_name in bindings:
-                                if binding not in bindings[action_name] and (binding + "=joystick_move") not in bindings[action_name]:
-                                    bindings[action_name].insert(0, binding)
-                            else:
-                                bindings[action_name] = [binding + "=joystick_move"]
+                            for action_name in get_game_actions(group, name):
+                                if s[0].lower() == "joystick":
+                                    binding = "LJOY"
+                                elif s[0].lower() == "right_joystick":
+                                    binding = "RJOY"
+                                elif s[0].lower() == "dpad":
+                                    binding = "DPAD"
+                                else:
+                                    print("could not handle", s[0])
+                                if action_name in bindings:
+                                    if binding not in bindings[action_name] and (binding + "=joystick_move") not in bindings[action_name]:
+                                        bindings[action_name].insert(0, binding)
+                                else:
+                                    bindings[action_name] = [binding + "=joystick_move"]
                         if g.lower() == "inputs":
                             if s[0].lower() == "joystick":
                                 binding = "LSTICK"
@@ -169,6 +258,9 @@ def generate_controller_config(controller_vdf, config_dir):
                             print("no pad", s[0])
                 else:
                     print("unhandled joy mode", group["mode"])
+
+        if is_layer:
+            bindings = add_layer_unbound_bindings(bindings, active_sources)
 
         all_bindings[name] = bindings
 

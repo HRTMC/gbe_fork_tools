@@ -312,6 +312,42 @@ EXTRA_FEATURES_CONVENIENT = {
 }
 
 
+# controller configs (vdf) that can be converted, the default ones are preferred over the PlayStation ones
+CONTROLLER_TYPES_DEFAULT = ["controller_xbox360", "controller_xboxone", "controller_steamcontroller_gordon"]
+# these have a touchpad: the touchpad click (CLICK) and the Share button (SCREENSHOT) of their configs are supported
+# the emu uses the Back button for CLICK on the controllers that don't have a touchpad
+CONTROLLER_TYPES_PLAYSTATION = ["controller_ps4", "controller_ps5"]
+# value of the switch -con_type= -> controller type of the vdf
+CONTROLLER_TYPE_SWITCH_VALUES = {
+    'xbox360': 'controller_xbox360',
+    'xboxone': 'controller_xboxone',
+    'steamcontroller': 'controller_steamcontroller_gordon',
+    'ps4': 'controller_ps4',
+    'ps5': 'controller_ps5',
+}
+# controller type of the vdf -> 'type' in configs.app.ini (the controller type that is reported to the game, it changes the button prompts)
+CONTROLLER_INI_TYPE = {
+    'controller_ps4': 'PS4',
+    'controller_ps5': 'PS5',
+}
+
+def get_controller_ini_features(controller_type: str) -> dict:
+    # the [app::controller] section of configs.app.ini, it is generated when the controller config was generated
+    return {
+        'configs.app.ini': {
+            'app::controller': {
+                'steam_input': (1, 'enable SteamInput, the controller config (steam_settings/controller) was generated'),
+                'use_sdl': (0, 'read gamepads with SDL3 instead of XInput, supports more controllers, and reports their type (PS3/PS4/PS5/Xbox/Switch) per controller'),
+                'type': (CONTROLLER_INI_TYPE.get(controller_type, ''), 'controller type reported to SteamInput: XBOX360 | XBOXONE | PS3 | PS4 | PS5 | SWITCH, empty=XBOX360 (or what SDL reports with use_sdl=1)'),
+                'back_as_touchpad': (0, 'show the touchpad click glyph instead of Share/Create for the Back button on PS3/PS4/PS5 types, only changes the glyph, not needed if the config uses CLICK'),
+                'sdl_touchpad_as_back': (0, 'only with use_sdl=1, the touchpad click of PS4/PS5 pads acts as the Back button, and CLICK/TOUCH are not sent'),
+                'screenshot_action': (1, 'an action called SCREENSHOT in the controller config (the Share button of a PS4 config) takes a screenshot with the overlay'),
+                'rumble_strength': (100, 'rumble strength in percent, 0-100, for both motors'),
+                'rumble_swap_motors': (0, 'swap the heavy (left) and light (right) rumble motor'),
+            },
+        },
+    }
+
 def get_exe_dir(relative = False):
     # https://pyinstaller.org/en/stable/runtime-information.html
     if relative:
@@ -587,6 +623,9 @@ def help():
     print(" -reldir:   generate temp files/folders, and expect input files, relative to the current working directory")
     print(" -skip_ach: skip downloading & generating achievements and their images")
     print(" -skip_con: skip downloading & generating controller configuration files")
+    print(" -con_type=<type>: controller configuration to generate when the app has several, one of: " + ", ".join(CONTROLLER_TYPE_SWITCH_VALUES.keys()))
+    print("            by default the Xbox/Steam controller ones are used, the PlayStation ones (ps4, ps5) only if there is nothing else")
+    print("            the controller configuration also contains the action set layers, e.g. in game menus")
     print(" -skip_inv: skip downloading & generating inventory data (items.json & default_items.json)")
     print(" -skip_cloud_dirs: skip parsing directories for cloud saves")
     print("\nAll switches are optional except app id, at least 1 app id must be provided")
@@ -638,6 +677,7 @@ def main():
     RELATIVE_DIR = False
     SKIP_ACH = False
     SKIP_CONTROLLER = False
+    PREFERRED_CONTROLLER_TYPE = ""
     SKIP_INVENTORY = False
     SKIP_CLOUD_DIRS = False
     
@@ -681,6 +721,13 @@ def main():
             SKIP_ACH = True
         elif f'{appid}'.lower() == '-skip_con':
             SKIP_CONTROLLER = True
+        elif f'{appid}'.lower().startswith('-con_type='):
+            con_type = f'{appid}'.lower().split('=', 1)[1]
+            if con_type not in CONTROLLER_TYPE_SWITCH_VALUES:
+                print(f'[X] invalid controller type: {con_type}')
+                help()
+                sys.exit(1)
+            PREFERRED_CONTROLLER_TYPE = CONTROLLER_TYPE_SWITCH_VALUES[con_type]
         elif f'{appid}'.lower() == '-skip_inv':
             SKIP_INVENTORY = True
         elif f'{appid}'.lower() == '-skip_cloud_dirs':
@@ -959,6 +1006,7 @@ def main():
         if "config" in game_info:
             if not SKIP_CONTROLLER and "steamcontrollerconfigdetails" in game_info["config"]:
                 controller_details = game_info["config"]["steamcontrollerconfigdetails"]
+                controller_candidates = {} # controller type -> vdf
                 print('downloading controller vdf files')
                 for id in controller_details:
                     details = controller_details[id]
@@ -971,11 +1019,33 @@ def main():
                     print(f'downloading controller data, file id = {id}, controller type = {controller_type}')
 
                     out_vdf = download_published_file(client, int(id), os.path.join(backup_dir, f'{controller_type}-{str(id)}'))
-                    if out_vdf is not None and not config_generated:
-                        if (controller_type in ["controller_xbox360", "controller_xboxone", "controller_steamcontroller_gordon"] and (("default" in enabled_branches) or ("public" in enabled_branches))):
+                    if out_vdf is not None:
+                        if (controller_type in (CONTROLLER_TYPES_DEFAULT + CONTROLLER_TYPES_PLAYSTATION) and (("default" in enabled_branches) or ("public" in enabled_branches))):
                             print(f'controller type is supported')
-                            parse_controller_vdf.generate_controller_config(out_vdf.decode('utf-8'), os.path.join(emu_settings_dir, "controller"))
-                            config_generated = True
+                            controller_candidates.setdefault(controller_type, out_vdf)
+
+                # the preferred type if it was requested, otherwise the default types, and the PlayStation ones if there is nothing else
+                selected_controller_type = ""
+                if PREFERRED_CONTROLLER_TYPE:
+                    if PREFERRED_CONTROLLER_TYPE in controller_candidates:
+                        selected_controller_type = PREFERRED_CONTROLLER_TYPE
+                    else:
+                        print(f'[X] the requested controller type ({PREFERRED_CONTROLLER_TYPE}) is not available for this app, using the default')
+                if not selected_controller_type:
+                    for candidate_types in (CONTROLLER_TYPES_DEFAULT, CONTROLLER_TYPES_PLAYSTATION):
+                        for controller_type in controller_candidates:
+                            if controller_type in candidate_types:
+                                selected_controller_type = controller_type
+                                break
+                        if selected_controller_type:
+                            break
+                if selected_controller_type and not config_generated:
+                    print(f'generating the controller config from the type: {selected_controller_type}')
+                    parse_controller_vdf.generate_controller_config(controller_candidates[selected_controller_type].decode('utf-8'), os.path.join(emu_settings_dir, "controller"))
+                    config_generated = True
+                    # the controller options in configs.app.ini
+                    merge_dict(out_config_app_ini, get_controller_ini_features(selected_controller_type))
+                    write_ini_file(emu_settings_dir, out_config_app_ini)
             if not SKIP_CONTROLLER and "steamcontrollertouchconfigdetails" in game_info["config"]:
                 controller_details = game_info["config"]["steamcontrollertouchconfigdetails"]
                 for id in controller_details:
