@@ -18,10 +18,14 @@ keymap_digital = {
     "button_menu": "BACK",
     "left_bumper": "LBUMPER",
     "right_bumper": "RBUMPER",
-    "button_back_left": "A",
-    "button_back_right": "X",
-    "button_back_left_upper": "B",
-    "button_back_right_upper": "Y",
+    # The rear buttons (paddles/grips) have their own buttons, they must not be mapped to the face buttons:
+    # the configs bind extra actions to them (shortcuts of actions that are also bound to a normal input),
+    # on the face buttons these would be bound twice and the actions of the face buttons would also be triggered (e.g. jump and interact on X).
+    # 1 is the upper/primary one, 2 the lower one
+    "button_back_left_upper": "LPADDLE1",
+    "button_back_left": "LPADDLE2",
+    "button_back_right_upper": "RPADDLE1",
+    "button_back_right": "RPADDLE2",
     "": "",
     "": "",
     "": "",
@@ -41,7 +45,7 @@ supported_controller_actions = ["screenshot"]
 # A layer that has a source 'active' takes over all of its inputs, also the ones that it doesn't bind to anything,
 # these are disabled while the layer is active.
 layer_source_buttons = {
-    "switch": ["START", "BACK", "LBUMPER", "RBUMPER"],
+    "switch": ["START", "BACK", "LBUMPER", "RBUMPER", "LPADDLE1", "LPADDLE2", "RPADDLE1", "RPADDLE2"],
     "button_diamond": ["A", "B", "X", "Y"],
     "dpad": ["DUP", "DDOWN", "DLEFT", "DRIGHT"],
     "left_trigger": ["DLTRIGGER"],

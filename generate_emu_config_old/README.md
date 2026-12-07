@@ -67,10 +67,14 @@ It can also be used on its own with `.vdf` files: `parse_controller_vdf xbox_con
   This needs an emu version that supports action set layers.  
 * The touchpad click of the PlayStation configs is written as `CLICK`.  
   On a controller without a touchpad the emu uses its Back button for `CLICK`, so the PlayStation configs can be used with any controller.  
+* The rear buttons (`button_back_left`, `button_back_right`, `button_back_left_upper`, `button_back_right_upper`, the paddles of the Xbox Elite / DualSense Edge / Steam Deck / Steam Controller) are written as `LPADDLE2`, `RPADDLE2`, `LPADDLE1` and `RPADDLE1` (1 is the upper one).  
+  The PlayStation configs bind extra actions to them, shortcuts of actions that are also bound to a normal button (for example `jump` on the right rear button and on Cross).  
+  They are not mapped to the face buttons: that bound these actions twice and made the actions of the face buttons trigger together with them (jump on Square which is interact).  
+  A controller without these buttons just doesn't send them. This needs an emu version that supports the paddle buttons.  
 * The builtin Steam action `controller_action SCREENSHOT` (the Share button of the PlayStation configs) is written as `SCREENSHOT`, the emu takes a screenshot with the overlay for it.  
 * `-con_type=<type>` selects which controller configuration to use when the app has several: `xbox360`, `xboxone`, `steamcontroller`, `ps4`, `ps5`.  
   By default the Xbox/Steam controller ones are used, the PlayStation ones (`ps4`, `ps5`) are only used when there is nothing else.  
-* When a controller config was generated, `configs.app.ini` also gets an `[app::controller]` section with the controller options of the emu: `steam_input`, `use_sdl`, `type`, `back_as_touchpad`, `sdl_touchpad_as_back`, `screenshot_action`, `rumble_strength`, `rumble_swap_motors`.  
+* When a controller config was generated, `configs.app.ini` also gets an `[app::controller]` section with the controller options of the emu: `steam_input`, `use_sdl`, `type`, `back_as_touchpad`, `sdl_touchpad_as_back`, `sdl_ps3_driver`, `screenshot_action`, `rumble_strength`, `rumble_swap_motors`.  
   `type` is `PS4`/`PS5` when the PlayStation config was used.  
 
 The tests of the converter can be run with `python -m unittest test_parse_controller_vdf -v` from the folder `controller_config_generator`.  

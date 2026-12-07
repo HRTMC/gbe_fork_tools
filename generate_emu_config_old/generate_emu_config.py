@@ -341,6 +341,7 @@ def get_controller_ini_features(controller_type: str) -> dict:
                 'type': (CONTROLLER_INI_TYPE.get(controller_type, ''), 'controller type reported to SteamInput: XBOX360 | XBOXONE | PS3 | PS4 | PS5 | SWITCH, empty=XBOX360 (or what SDL reports with use_sdl=1)'),
                 'back_as_touchpad': (0, 'show the touchpad click glyph instead of Share/Create for the Back button on PS3/PS4/PS5 types, only changes the glyph, not needed if the config uses CLICK'),
                 'sdl_touchpad_as_back': (0, 'only with use_sdl=1, the touchpad click of PS4/PS5 pads acts as the Back button, and CLICK/TOUCH are not sent'),
+                'sdl_ps3_driver': ('', 'only with use_sdl=1, the SDL driver for a DualShock 3 on Windows: sxs=DsHidMini in SXS mode (can rumble), hid=a DS3 that works like a real one over USB, empty=SDL generic drivers (may not rumble)'),
                 'screenshot_action': (1, 'an action called SCREENSHOT in the controller config (the Share button of a PS4 config) takes a screenshot with the overlay'),
                 'rumble_strength': (100, 'rumble strength in percent, 0-100, for both motors'),
                 'rumble_swap_motors': (0, 'swap the heavy (left) and light (right) rumble motor'),
