@@ -63,7 +63,8 @@ It can also be used on its own with `.vdf` files: `parse_controller_vdf xbox_con
 
 * Every **action set** and every **action set layer** of the `.vdf` gets a file, the same format for both.  
   Layers are put on top of an action set by the game (for example a quick menu on top of the on-foot controls), for every input that the layer binds the layer replaces the binding of the action set below it.  
-  A layer that has a source active (for example the bumpers) takes over all of its inputs, the ones that it doesn't bind are disabled while the layer is active, these are written to the special actions `__LAYER_UNBOUND__`, `__LAYER_UNBOUND_LEFT_STICK__` and `__LAYER_UNBOUND_RIGHT_STICK__`, no game uses them.  
+  The inputs that the layer doesn't bind keep the bindings of the action set below it, also when the layer has the source (for example the triggers) without any binding:
+  a game can ask for the actions of the action set below while its layer is active (the terrain manipulator of No Man's Sky uses the triggers and the bumpers of the on-foot controls with its layer).  
   This needs an emu version that supports action set layers.  
 * The touchpad click of the PlayStation configs is written as `CLICK`.  
   On a controller without a touchpad the emu uses its Back button for `CLICK`, so the PlayStation configs can be used with any controller.  
@@ -74,7 +75,7 @@ It can also be used on its own with `.vdf` files: `parse_controller_vdf xbox_con
 * The builtin Steam action `controller_action SCREENSHOT` (the Share button of the PlayStation configs) is written as `SCREENSHOT`, the emu takes a screenshot with the overlay for it.  
 * `-con_type=<type>` selects which controller configuration to use when the app has several: `xbox360`, `xboxone`, `steamcontroller`, `ps4`, `ps5`.  
   By default the Xbox/Steam controller ones are used, the PlayStation ones (`ps4`, `ps5`) are only used when there is nothing else.  
-* When a controller config was generated, `configs.app.ini` also gets an `[app::controller]` section with the controller options of the emu: `steam_input`, `use_sdl`, `type`, `back_as_touchpad`, `sdl_touchpad_as_back`, `sdl_ps3_driver`, `screenshot_action`, `rumble_strength`, `rumble_swap_motors`.  
+* When a controller config was generated, `configs.app.ini` also gets an `[app::controller]` section with the controller options of the emu: `steam_input`, `use_sdl`, `type`, `back_as_touchpad`, `sdl_touchpad_as_back`, `sdl_ps3_driver`, `screenshot_action`, `guide_shows_overlay`, `rumble_strength`, `rumble_swap_motors`.  
   `type` is `PS4`/`PS5` when the PlayStation config was used.  
 
 The tests of the converter can be run with `python -m unittest test_parse_controller_vdf -v` from the folder `controller_config_generator`.  

@@ -41,28 +41,6 @@ keymap_touchpad = {
 #   'controller_action SCREENSHOT' takes a screenshot with the overlay, it is the Share button of the PlayStation configs
 supported_controller_actions = ["screenshot"]
 
-# The physical inputs of each source (group), used for the action set layers.
-# A layer that has a source 'active' takes over all of its inputs, also the ones that it doesn't bind to anything,
-# these are disabled while the layer is active.
-layer_source_buttons = {
-    "switch": ["START", "BACK", "LBUMPER", "RBUMPER", "LPADDLE1", "LPADDLE2", "RPADDLE1", "RPADDLE2"],
-    "button_diamond": ["A", "B", "X", "Y"],
-    "dpad": ["DUP", "DDOWN", "DLEFT", "DRIGHT"],
-    "left_trigger": ["DLTRIGGER"],
-    "right_trigger": ["DRTRIGGER"],
-    "joystick": ["LSTICK"],
-    "right_joystick": ["RSTICK"],
-    "center_trackpad": ["CLICK"],
-}
-# analog sources that are disabled when a layer takes over the source without binding it:
-# source -> (analog binding, name of the action that disables it)
-layer_source_analog = {
-    "joystick": ("LJOY", "__LAYER_UNBOUND_LEFT_STICK__"),
-    "right_joystick": ("RJOY", "__LAYER_UNBOUND_RIGHT_STICK__"),
-}
-# the action that disables the buttons of a layer that are taken over but not bound, no game uses it
-layer_unbound_action = "__LAYER_UNBOUND__"
-
 
 def get_game_actions(group, preset_name):
     """The actions of the 'gameactions' of an analog group (trigger or stick).
@@ -71,35 +49,6 @@ def get_game_actions(group, preset_name):
     if preset_name in game_actions:
         return [game_actions[preset_name]]
     return list(game_actions.values())
-
-
-def add_layer_unbound_bindings(bindings, active_sources):
-    """The emu has no way to say 'this source is active but has no binding', so the inputs that a layer takes over
-    but doesn't bind are bound to special actions, this makes them override the bindings of the action set below the layer"""
-    bound_buttons = set()
-    bound_analog = set()
-    for action_bindings in bindings.values():
-        for b in action_bindings:
-            if "=" in b:
-                bound_analog.add(b.split("=")[0])
-            else:
-                bound_buttons.add(b)
-
-    unbound_buttons = []
-    for src in active_sources:
-        for b in layer_source_buttons.get(src, []):
-            if b not in bound_buttons and b not in unbound_buttons:
-                unbound_buttons.append(b)
-    if unbound_buttons:
-        bindings[layer_unbound_action] = unbound_buttons
-
-    for src in active_sources:
-        if src in layer_source_analog:
-            analog, action_name = layer_source_analog[src]
-            if analog not in bound_analog:
-                bindings[action_name] = [analog + "=joystick_move"]
-
-    return bindings
 
 
 def add_input_bindings(group, bindings, force_binding=None, keymap=keymap_digital):
@@ -175,17 +124,18 @@ def generate_controller_config(controller_vdf, config_dir):
     all_bindings = {}
     for p in presets:
         name = p["name"]
+        # A layer only overrides the inputs that it binds (the emu does that), the other inputs keep the bindings of the action set below it.
+        # A source (group) that the layer has without any binding, for example the triggers or the bumpers, doesn't disable its inputs:
+        # games ask for the actions of the action set below the layer while the layer is active (the terrain manipulator in No Man's Sky).
         is_layer = (name in layer_list) and (name not in action_list)
         if (name not in action_list) and (not is_layer) and name.lower() != 'default':
             continue
         group_bindings = p["group_source_bindings"]
         bindings = {}
-        active_sources = []
         for number in group_bindings:
             s = group_bindings[number].split()
             if s[1].lower() != "active":
                 continue
-            active_sources.append(s[0].lower())
 
             #print(s)
             if s[0].lower() in ["switch", "button_diamond", "dpad"]:
@@ -262,9 +212,6 @@ def generate_controller_config(controller_vdf, config_dir):
                             print("no pad", s[0])
                 else:
                     print("unhandled joy mode", group["mode"])
-
-        if is_layer:
-            bindings = add_layer_unbound_bindings(bindings, active_sources)
 
         all_bindings[name] = bindings
 

@@ -48,7 +48,7 @@ TEST_VDF = obj('controller_mappings',
     group('3', 'joystick_move', binding_input('click', 'game_action OnFoot scan, Scan, , '), gameactions=[('OnFoot', 'Move')]),
     group('4', 'trigger', gameactions=[('OnFoot', 'fire_analog')]),
     group('5', 'single_button', binding_input('click', 'game_action OnFoot inventory, Inventory, , ')),
-    # the layer: the switches are taken over, but only the Back button is bound, the left stick is taken over without a binding
+    # the layer: the switches have only the Back button, the face buttons only A, and the sticks are taken over without a binding
     group('10', 'switches', binding_input('button_menu', 'game_action QuickMenu close, Close, , ')),
     group('11', 'four_buttons',
         binding_input('button_a', 'game_action QuickMenu SELECT, Select, , ', 'game_action OnFoot jump, Jump, , ')),
@@ -97,8 +97,6 @@ class ParseControllerVdfTest(unittest.TestCase):
         self.assertIn('scan=LSTICK', lines)
         self.assertIn('fire_analog=LTRIGGER=trigger', lines)
         self.assertIn('inventory=CLICK', lines)          # touchpad click
-        # an action set has no special actions for the inputs that it doesn't bind
-        self.assertFalse([l for l in lines if l.startswith('__LAYER')])
 
     def test_rear_buttons_are_not_mapped_to_face_buttons(self):
         lines = read_config(self.tmp.name, 'OnFoot')
@@ -127,19 +125,18 @@ class ParseControllerVdfTest(unittest.TestCase):
         # the stick of the layer binds the action of the action set below
         self.assertIn('Move=LJOY=joystick_move', lines)
 
-    def test_layer_takes_over_unbound_inputs(self):
+    def test_layer_does_not_disable_the_inputs_that_it_does_not_bind(self):
         lines = read_config(self.tmp.name, 'QuickMenu')
-        # the layer has the switches, so the bumpers, the rear buttons and Start are disabled while the layer is active, Back is bound
-        # the layer has the face buttons, only A is bound, so B, X and Y are disabled
-        # the layer has both sticks: the left stick has its analog binding but not its click, the right stick has nothing
-        unbound = [l for l in lines if l.startswith('__LAYER_UNBOUND__=')]
-        self.assertEqual(len(unbound), 1)
-        self.assertEqual(sorted(unbound[0].split('=')[1].split(',')),
-                         sorted(['START', 'LBUMPER', 'RBUMPER', 'LPADDLE1', 'LPADDLE2', 'RPADDLE1', 'RPADDLE2', 'B', 'X', 'Y', 'LSTICK', 'RSTICK']))
-        # the right stick is taken over without a binding, its analog input is disabled too
-        self.assertIn('__LAYER_UNBOUND_RIGHT_STICK__=RJOY=joystick_move', lines)
-        # the left stick is bound by the layer
-        self.assertFalse([l for l in lines if l.startswith('__LAYER_UNBOUND_LEFT_STICK__')])
+        # The layer has the switches (only Back is bound), the face buttons (only A is bound) and both sticks, but the other inputs keep the
+        # bindings of the action set below it: no action disables them. The terrain manipulator of No Man's Sky needs
+        # the bumpers and the triggers of the action set while its layer is active.
+        self.assertFalse([l for l in lines if l.startswith('__LAYER')], lines)
+        bound = set()
+        for line in lines:
+            _, _, buttons = line.partition('=')
+            bound.update(buttons.split('=')[0].split(','))
+        for button in ('LBUMPER', 'RBUMPER', 'START', 'B', 'X', 'Y', 'LSTICK', 'RSTICK', 'LPADDLE1', 'RPADDLE2'):
+            self.assertNotIn(button, bound)
 
 
 if __name__ == '__main__':
